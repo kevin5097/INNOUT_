@@ -265,6 +265,34 @@ canvas#tacticCanvas { display: block; touch-action: none; width: 100%; }
 .ss-week .ss-wk-win.out { color: var(--out); }
 .ss-week .ss-wk-win.tie { color: var(--muted); }
 
+/* 전체 경기 기록 */
+.rec-card { margin-top: 10px; }
+.rec-list { margin-top: 8px; }
+.rec-day { border-top: 1px solid var(--border); }
+.rec-day:first-child { border-top: none; }
+.rec-day > summary { display: flex; align-items: center; gap: 8px; padding: 10px 2px; cursor: pointer; list-style: none; font-size: 13px; }
+.rec-day > summary::-webkit-details-marker { display: none; }
+.rec-arrow { color: var(--faint); transition: transform .15s; font-size: 11px; }
+.rec-day[open] .rec-arrow { transform: rotate(90deg); }
+.rec-date { font-weight: 800; color: var(--text); width: 82px; flex-shrink: 0; }
+.rec-day .ss-wk-win { font-weight: 800; }
+.rec-day .ss-wk-win.in { color: var(--in); }
+.rec-day .ss-wk-win.out { color: var(--out); }
+.rec-day .ss-wk-win.tie { color: var(--muted); }
+.rec-daysum { margin-left: auto; color: var(--faint); font-weight: 700; font-variant-numeric: tabular-nums; }
+.rec-games { padding: 2px 0 10px 24px; display: flex; flex-direction: column; gap: 6px; }
+.rec-g { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.rec-gn { color: var(--muted); font-weight: 700; width: 30px; flex-shrink: 0; }
+.rec-sc { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.rec-sc b { color: var(--faint); font-weight: 700; min-width: 26px; text-align: center; }
+.rec-sc b.hi.in { color: var(--in); }
+.rec-sc b.hi.out { color: var(--out); }
+.rec-colon { color: var(--faint); }
+.rec-wn { margin-left: auto; font-weight: 800; font-size: 12px; }
+.rec-wn.in { color: var(--in); }
+.rec-wn.out { color: var(--out); }
+.rec-wn.tie { color: var(--muted); }
+
 /* LINEUP */
 .lu-count { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .lu-box { border-radius: var(--radius-sm); padding: 12px; text-align: center; background: var(--surface2); border: 1px solid var(--border); }
@@ -1313,24 +1341,18 @@ async function renderSeasonSummary() {
 
   dates.forEach(d => {
     const gl = byDate[d].sort((a, b) => a.num - b.num);
-    let wIn = 0, wOut = 0, dayIn = 0, dayOut = 0;
+    let wIn = 0, wOut = 0;
     gl.forEach(g => {
       ptsIn += g.in; ptsOut += g.out;
-      dayIn += g.in; dayOut += g.out;
       if (g.in > g.out) { wIn++; gameWinIn++; }
       else if (g.out > g.in) { wOut++; gameWinOut++; }
       else gameTie++;
     });
-    let weekWinner, byPoint = false;
+    let weekWinner;
     if (wIn > wOut) { weekWinIn++; weekWinner = 'in'; }
     else if (wOut > wIn) { weekWinOut++; weekWinner = 'out'; }
-    else {
-      // 게임 승 동률 → 당일 득실로 그 주 승자를 가른다
-      if (dayIn > dayOut) { weekWinIn++; weekWinner = 'in'; byPoint = true; }
-      else if (dayOut > dayIn) { weekWinOut++; weekWinner = 'out'; byPoint = true; }
-      else { weekTie++; weekWinner = 'tie'; }   // 득실마저 같으면 진짜 무승부
-    }
-    weeks.push({ date: d, wIn, wOut, games: gl.length, winner: weekWinner, byPoint, dayIn, dayOut });
+    else { weekTie++; weekWinner = 'tie'; }   // 게임 승 동률이면 무승부
+    weeks.push({ date: d, wIn, wOut, games: gl.length, winner: weekWinner, list: gl });
   });
 
   const diffIn = ptsIn - ptsOut;
@@ -1352,6 +1374,37 @@ async function renderSeasonSummary() {
 
   const fmtWeek = iso => { const dd = new Date(iso + 'T00:00:00'); return `${dd.getMonth()+1}/${dd.getDate()}(${WD[dd.getDay()]})`; };
   const recentWeeks = weeks.slice().reverse().slice(0, 6);
+  const totalGames = gameWinIn + gameWinOut + gameTie;
+
+  // 📋 전체 경기 기록 (모든 날짜·모든 게임, 날짜별 아코디언)
+  const allRecords = weeks.slice().reverse().map((w, idx) => {
+    const games = w.list.map(g => {
+      const wn = g.in > g.out ? 'in' : g.out > g.in ? 'out' : 'tie';
+      return `<div class="rec-g">
+        <span class="rec-gn">G${g.num}</span>
+        <span class="rec-sc">
+          <b class="${g.in >= g.out ? 'hi in' : ''}">${g.in}</b>
+          <span class="rec-colon">:</span>
+          <b class="${g.out >= g.in ? 'hi out' : ''}">${g.out}</b>
+        </span>
+        <span class="rec-wn ${wn}">${wn === 'in' ? '🔴 IN' : wn === 'out' ? '🔵 OUT' : '무'}</span>
+      </div>`;
+    }).join('');
+    return `<details class="rec-day"${idx === 0 ? ' open' : ''}>
+      <summary>
+        <span class="rec-arrow">▸</span>
+        <span class="rec-date">${fmtWeek(w.date)}</span>
+        <span class="ss-wk-win ${w.winner}">${w.winner === 'in' ? '🔴 IN 승' : w.winner === 'out' ? '🔵 OUT 승' : '무승부'}</span>
+        <span class="rec-daysum">${w.wIn}:${w.wOut}</span>
+      </summary>
+      <div class="rec-games">${games}</div>
+    </details>`;
+  }).join('');
+  const recordsCard = `
+    <div class="card rec-card">
+      <div class="ss-detail-title" style="margin-top:0">📋 전체 경기 기록 <span style="color:var(--faint);font-weight:600">· ${totalWeeks}주 ${totalGames}게임</span></div>
+      <div class="rec-list">${allRecords}</div>
+    </div>`;
 
   el.innerHTML = `
     <div class="ss-hero">
@@ -1397,12 +1450,12 @@ async function renderSeasonSummary() {
           ${recentWeeks.map(w => `
             <div class="ss-week">
               <span class="ss-wk-date">${fmtWeek(w.date)}</span>
-              <span class="ss-wk-win ${w.winner}">${w.winner === 'in' ? '🔴 IN 승' : w.winner === 'out' ? '🔵 OUT 승' : '무승부'}${w.byPoint ? ' <span style="color:var(--muted);font-weight:600">(득실)</span>' : ''}</span>
+              <span class="ss-wk-win ${w.winner}">${w.winner === 'in' ? '🔴 IN 승' : w.winner === 'out' ? '🔵 OUT 승' : '무승부'}</span>
               <span class="ss-wk-games">IN ${w.wIn} : ${w.wOut} OUT · ${w.games}게임</span>
             </div>`).join('')}
         </div>
       </div>
-    </div>`;
+    </div>` + recordsCard;
 }
 
 async function renderLineup() {
@@ -1577,24 +1630,41 @@ function planRotation(pool) {
   const lineups=Array.from({length:Q},()=>[]);
   pool.map((m,i)=>i).sort((a,b)=>quotas[b]-quotas[a]).forEach(i=>{
     let cnt=quotas[i];
-    const qs=[...Array(Q).keys()].sort((a,b)=>lineups[a].length-lineups[b].length);
-    for(const q of qs){ if(cnt<=0)break; if(lineups[q].length<ON && !lineups[q].includes(i)){ lineups[q].push(i); cnt--; } }
+    const chosen=[];
+    while(cnt>0){
+      const cands=[...Array(Q).keys()].filter(q=>lineups[q].length<ON && !lineups[q].includes(i));
+      if(!cands.length) break;
+      cands.sort((a,b)=>{
+        const adjA=chosen.some(c=>Math.abs(c-a)===1)?1:0;   // 이미 뽑은 쿼터에 인접하면 후순위
+        const adjB=chosen.some(c=>Math.abs(c-b)===1)?1:0;
+        if(adjA!==adjB) return adjA-adjB;                     // 비인접(퐁당) 우선
+        return lineups[a].length-lineups[b].length;           // 그다음 빈 쿼터 우선
+      });
+      const q=cands[0]; lineups[q].push(i); chosen.push(q); cnt--;
+    }
   });
   const fiveOf=q=>lineups[q].map(i=>pool[i]);
-  const cost=()=>lineups.reduce((s,_,q)=>s+holesOf(fiveOf(q)).length*100+(ROLE_TAGS.length-coveredCount(fiveOf(q))),0);
+  // 연속 2쿼터(1·2 / 2·3 / 3·4)로 뛰는 선수 수 → 퐁당퐁당 유도용 페널티
+  const consec=()=>{ let p=0;
+    for(let i=0;i<N;i++) for(let q=0;q<Q-1;q++) if(lineups[q].includes(i)&&lineups[q+1].includes(i)) p++;
+    return p; };
+  // 구멍(×100) ≫ 연속 페널티(×50) > 역할 커버 → 구멍이 생기지 않는 한 무조건 비연속
+  const cost=()=>lineups.reduce((s,_,q)=>s+holesOf(fiveOf(q)).length*100+(ROLE_TAGS.length-coveredCount(fiveOf(q))),0)+consec()*50;
+  // 최선 개선(best-improvement) 교환 탐색 — 매 반복마다 전체를 훑어 가장 좋아지는 1수를 적용
   let improved=true, guard=0;
-  while(improved && guard++<3000){
-    improved=false; const base=cost();
-    outer:
+  while(improved && guard++<5000){
+    improved=false; const base=cost(); let bestDelta=0, mv=null;
     for(let qa=0;qa<Q;qa++)for(let qb=qa+1;qb<Q;qb++){
       for(let x=0;x<lineups[qa].length;x++)for(let y=0;y<lineups[qb].length;y++){
         const pa=lineups[qa][x], pb=lineups[qb][y];
         if(pa===pb||lineups[qa].includes(pb)||lineups[qb].includes(pa)) continue;
         lineups[qa][x]=pb; lineups[qb][y]=pa;
-        if(cost()<base){ improved=true; break outer; }
+        const d=cost()-base;
         lineups[qa][x]=pa; lineups[qb][y]=pb;
+        if(d<bestDelta){ bestDelta=d; mv=[qa,x,qb,y,pb,pa]; }
       }
     }
+    if(mv){ const[qa,x,qb,y,vb,va]=mv; lineups[qa][x]=vb; lineups[qb][y]=va; improved=true; }
   }
   const perPlayer = pool.map((m,i)=>({m, qs: lineups.map((lu,q)=>lu.includes(i)?q+1:0).filter(Boolean)}));
   return { quotas, lineups: lineups.map(lu=>lu.map(i=>pool[i])), perPlayer, warn };
