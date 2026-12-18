@@ -267,6 +267,15 @@ canvas#tacticCanvas { display: block; touch-action: none; width: 100%; }
 
 /* 전체 경기 기록 */
 .rec-card { margin-top: 10px; }
+.rec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rib { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 2px; -webkit-overflow-scrolling: touch; }
+.rib::-webkit-scrollbar { height: 0; }
+.rib-chip { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 56px; padding: 8px 10px; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; }
+.rib-chip.in { border-color: rgba(255,71,87,.45); }
+.rib-chip.out { border-color: rgba(59,158,255,.45); }
+.rib-date { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rib-score { font-size: 15px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.rib-win { font-size: 11px; line-height: 1; }
 .rec-list { margin-top: 8px; }
 .rec-day { border-top: 1px solid var(--border); }
 .rec-day:first-child { border-top: none; }
@@ -1400,10 +1409,24 @@ async function renderSeasonSummary() {
       <div class="rec-games">${games}</div>
     </details>`;
   }).join('');
+  // 리본: 최근순 날짜별 결과 칩 (가로 스크롤)
+  const shortDate = iso => { const dd = new Date(iso + 'T00:00:00'); return `${dd.getMonth()+1}/${dd.getDate()}`; };
+  const ribbon = weeks.slice().reverse().map(w => {
+    const dot = w.winner === 'in' ? '🔴' : w.winner === 'out' ? '🔵' : '·';
+    return `<div class="rib-chip ${w.winner}">
+      <span class="rib-date">${shortDate(w.date)}</span>
+      <span class="rib-score">${w.wIn}:${w.wOut}</span>
+      <span class="rib-win">${dot}</span>
+    </div>`;
+  }).join('');
   const recordsCard = `
     <div class="card rec-card">
-      <div class="ss-detail-title" style="margin-top:0">전체 경기 기록 <span style="color:var(--faint);font-weight:600">· ${totalWeeks}주 ${totalGames}게임</span></div>
-      <div class="rec-list">${allRecords}</div>
+      <div class="rec-head">
+        <div class="ss-detail-title" style="margin:0">전체 경기 기록 <span style="color:var(--faint);font-weight:600">· ${totalWeeks}주 ${totalGames}게임</span></div>
+        <button class="btn btn-sm btn-gray" onclick="toggleRecords(this)">더보기</button>
+      </div>
+      <div class="rib">${ribbon}</div>
+      <div class="rec-list" id="recFull" style="display:none">${allRecords}</div>
     </div>`;
 
   el.innerHTML = `
@@ -1456,6 +1479,14 @@ async function renderSeasonSummary() {
         </div>
       </div>
     </div>` + recordsCard;
+}
+
+function toggleRecords(btn) {
+  const full = document.getElementById('recFull');
+  if (!full) return;
+  const open = full.style.display !== 'none';
+  full.style.display = open ? 'none' : 'block';
+  btn.textContent = open ? '더보기' : '접기';
 }
 
 async function renderLineup() {
