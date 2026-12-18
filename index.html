@@ -1313,18 +1313,24 @@ async function renderSeasonSummary() {
 
   dates.forEach(d => {
     const gl = byDate[d].sort((a, b) => a.num - b.num);
-    let wIn = 0, wOut = 0;
+    let wIn = 0, wOut = 0, dayIn = 0, dayOut = 0;
     gl.forEach(g => {
       ptsIn += g.in; ptsOut += g.out;
+      dayIn += g.in; dayOut += g.out;
       if (g.in > g.out) { wIn++; gameWinIn++; }
       else if (g.out > g.in) { wOut++; gameWinOut++; }
       else gameTie++;
     });
-    let weekWinner;
+    let weekWinner, byPoint = false;
     if (wIn > wOut) { weekWinIn++; weekWinner = 'in'; }
     else if (wOut > wIn) { weekWinOut++; weekWinner = 'out'; }
-    else { weekTie++; weekWinner = 'tie'; }   // 게임 승 동률이면 무승부
-    weeks.push({ date: d, wIn, wOut, games: gl.length, winner: weekWinner });
+    else {
+      // 게임 승 동률 → 당일 득실로 그 주 승자를 가른다
+      if (dayIn > dayOut) { weekWinIn++; weekWinner = 'in'; byPoint = true; }
+      else if (dayOut > dayIn) { weekWinOut++; weekWinner = 'out'; byPoint = true; }
+      else { weekTie++; weekWinner = 'tie'; }   // 득실마저 같으면 진짜 무승부
+    }
+    weeks.push({ date: d, wIn, wOut, games: gl.length, winner: weekWinner, byPoint, dayIn, dayOut });
   });
 
   const diffIn = ptsIn - ptsOut;
@@ -1391,7 +1397,7 @@ async function renderSeasonSummary() {
           ${recentWeeks.map(w => `
             <div class="ss-week">
               <span class="ss-wk-date">${fmtWeek(w.date)}</span>
-              <span class="ss-wk-win ${w.winner}">${w.winner === 'in' ? '🔴 IN 승' : w.winner === 'out' ? '🔵 OUT 승' : '무승부'}</span>
+              <span class="ss-wk-win ${w.winner}">${w.winner === 'in' ? '🔴 IN 승' : w.winner === 'out' ? '🔵 OUT 승' : '무승부'}${w.byPoint ? ' <span style="color:var(--muted);font-weight:600">(득실)</span>' : ''}</span>
               <span class="ss-wk-games">IN ${w.wIn} : ${w.wOut} OUT · ${w.games}게임</span>
             </div>`).join('')}
         </div>
